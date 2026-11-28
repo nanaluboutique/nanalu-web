@@ -1,0 +1,44 @@
+# Runs the cluster's Postgres (#86): same image as docker-compose.yml, login
+# details from the `postgres-credentials` Secret, data on the `postgres-data` claim.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: nanalu
+spec:
+  replicas: 1
+  # Recreate = stop the old pod BEFORE starting a new one. The default
+  # (RollingUpdate) starts the new pod first, which would briefly put two
+  # Postgres processes on the same data folder. A database must never share it.
+  strategy:
+    type: Recreate
+  # Which pods this Deployment owns: every pod labelled app=postgres.
+  selector:
+    matchLabels:
+      app: postgres
+  # The pattern for each pod it creates. Its labels must match the selector.
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+          # Every key in the Secret becomes an environment variable
+          # (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB).
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          # Where Postgres keeps its files. That folder is the claimed disk,
+          # so the data outlives this pod.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      # Connects the claim from pvc.yaml to this pod, under the local name `data`.
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data

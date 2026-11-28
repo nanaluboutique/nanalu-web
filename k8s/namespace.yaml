@@ -1,0 +1,10 @@
+# Local Kubernetes learning setup (#86). NOT used by Railway: Railway only reads
+# the Dockerfile + railway.json, never this folder.
+#
+# A Namespace is a labelled box inside the cluster. Every nanalu resource goes in
+# here, so they're grouped together and `kubectl delete namespace nanalu` removes
+# all of them in one go.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nanalu

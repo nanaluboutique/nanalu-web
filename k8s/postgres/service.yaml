@@ -1,0 +1,15 @@
+# A stable internal address for Postgres (#86). Other pods in the `nanalu`
+# namespace reach the database at `postgres:5432`, whatever the pod's own IP is
+# today. Same role as Railway's `postgres.railway.internal`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: nanalu
+spec:
+  # Send traffic to every pod labelled app=postgres (the Deployment's pods).
+  selector:
+    app: postgres
+  ports:
+    - port: 5432 # the port callers use: postgres:5432
+      targetPort: 5432 # the port inside the pod where Postgres listens
