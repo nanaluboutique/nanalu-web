@@ -7,8 +7,9 @@ metadata:
   name: web
   namespace: nanalu
 spec:
-  # One copy for now; Phase 6 scales this up.
-  replicas: 1
+  # Three copies: the Service spreads connections across them, and if one
+  # crashes or is being replaced, the other two keep serving.
+  replicas: 3
   # No `strategy`: the default (RollingUpdate) is right for the app. It stores
   # nothing itself, so old and new copies can run side by side during an update.
   selector:
