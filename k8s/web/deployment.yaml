@@ -30,3 +30,32 @@ spec:
           envFrom:
             - secretRef:
                 name: web-env
+          # requests = what the scheduler reserves for this pod on a node.
+          # limits = the most it may use. Measured idle: ~96 MiB.
+          # No CPU limit on purpose: going over a CPU limit only slows the app
+          # down (throttling), which is hard to spot; memory over its limit
+          # gets the container killed and restarted (OOMKilled), which is loud.
+          resources:
+            requests:
+              cpu: 100m # a tenth of one CPU core
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          # "Can this pod serve real pages right now?" /shop queries the
+          # database, so this fails when Postgres is unreachable. A failing
+          # pod is taken OUT of the Service (no traffic), but NOT restarted.
+          readinessProbe:
+            httpGet:
+              path: /shop
+              port: 3000
+            periodSeconds: 5 # ask every 5 seconds
+            failureThreshold: 2 # 2 failures in a row = not ready
+          # "Is the server process itself stuck?" / doesn't touch the
+          # database, so a database outage can't trigger it. A failing pod is
+          # RESTARTED.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            periodSeconds: 10 # ask every 10 seconds
+            failureThreshold: 3 # 3 failures in a row = restart
