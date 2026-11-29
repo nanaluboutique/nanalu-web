@@ -1,0 +1,15 @@
+# A stable internal address for the nanalu app (#86). Other things in the cluster
+# (later: the Ingress) reach it at `web:80`, and the Service passes each request
+# to port 3000 inside one of the app's pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: nanalu
+spec:
+  # Send traffic to every pod labelled app=web (the app Deployment's pods).
+  selector:
+    app: web
+  ports:
+    - port: 80 # what callers use: web:80, the standard web port
+      targetPort: 3000 # where server.js listens inside the pod

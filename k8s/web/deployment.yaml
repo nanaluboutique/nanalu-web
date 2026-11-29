@@ -1,0 +1,32 @@
+# Runs the nanalu Next.js app (#86): the same image Railway runs, started with its
+# default command (`node server.js`), talking to the in-cluster Postgres through
+# DATABASE_URL from the `web-env` Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: nanalu
+spec:
+  # One copy for now; Phase 6 scales this up.
+  replicas: 1
+  # No `strategy`: the default (RollingUpdate) is right for the app. It stores
+  # nothing itself, so old and new copies can run side by side during an update.
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nanalu-web:v1
+          # Built locally with `docker build`; never download it.
+          imagePullPolicy: Never
+          # server.js listens on $PORT, which the Dockerfile sets to 3000.
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: web-env
