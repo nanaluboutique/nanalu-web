@@ -50,6 +50,7 @@ spec:
               path: /shop
               port: 3000
             periodSeconds: 5 # ask every 5 seconds
+            timeoutSeconds: 3 # /shop queries the DB; allow a slow render (default 1s)
             failureThreshold: 2 # 2 failures in a row = not ready
           # "Is the server process itself stuck?" / doesn't touch the
           # database, so a database outage can't trigger it. A failing pod is

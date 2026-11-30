@@ -50,7 +50,10 @@ spec:
           # crashes, its process exits and Kubernetes restarts it anyway.
           readinessProbe:
             exec:
-              command: ["pg_isready", "-U", "nanalu", "-d", "nanalu"]
+              # -h 127.0.0.1 = check over TCP, the path other pods use. Without
+              # it, pg_isready uses the Unix socket, which the temporary
+              # first-start setup server answers on before TCP is open.
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "nanalu", "-d", "nanalu"]
             periodSeconds: 5
             failureThreshold: 3
           # Where Postgres keeps its files. That folder is the claimed disk,

@@ -4,17 +4,22 @@
 # command (`npx prisma migrate deploy`), run to completion and then stopped.
 #
 # A Job can't be edited after it's created. To run it again (e.g. after adding a
-# migration), delete it first:
+# migration), delete it, run it, wait for it, and only then roll out the app
+# (same steps as CLAUDE.md → Local Kubernetes → Gotchas):
 #   kubectl delete job migrate -n nanalu
 #   kubectl apply -f k8s/web/migrate-job.yaml
+#   kubectl wait --for=condition=complete job/migrate -n nanalu --timeout=5m
+#   kubectl apply -k k8s/
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: migrate
   namespace: nanalu
 spec:
-  # If the command fails, try again up to 3 more times before giving up.
-  backoffLimit: 3
+  # If the command fails, try again up to 6 more times before giving up. The
+  # waits double each time (10s, 20s, 40s, …), so this covers ~10 minutes:
+  # enough for a cold start where Postgres is still downloading/initialising.
+  backoffLimit: 6
   template:
     spec:
       # Once the command finishes, the pod stays stopped. (Pods in a Deployment

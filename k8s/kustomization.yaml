@@ -4,8 +4,8 @@
 #   kubectl apply -k k8s/       # apply everything (re-runnable; unchanged objects are skipped)
 #   kubectl kustomize k8s/      # just print the combined YAML, apply nothing
 #
-# Kustomize sorts the objects by kind (Namespace first, then Secrets, the PVC,
-# Services, Deployments, the Job, the Ingress), so the order below doesn't matter.
+# Kustomize sorts the objects by kind (Namespace first, then Secrets, Services,
+# the PVC, Deployments, the Job, the Ingress), so the order below doesn't matter.
 #
 # NOT listed: k8s/traefik/values.yaml. That's settings for the Traefik Helm chart,
 # not a Kubernetes manifest; Traefik is installed separately with `helm`.

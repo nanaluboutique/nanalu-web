@@ -234,15 +234,21 @@ Then open **http://nanalu.localhost/shop** (`*.localhost` always resolves to thi
 ### Gotchas
 
 - **New code = new image tag.** Build `nanalu-web:v2`, then update the tag in `web/deployment.yaml` **and** `web/migrate-job.yaml`. Reusing a tag means the pod template doesn't change, so Kubernetes sees nothing to roll out. `imagePullPolicy: Never` = use the local image, never try a registry.
-- **A Job can't be edited.** To migrate again (new migration, new image): `kubectl delete job migrate -n nanalu && kubectl apply -k k8s/` — before rolling out app code that needs the new schema.
-- **On a cold rebuild the migrate Job fails once** (`P1001: Can't reach database server`) because it starts while Postgres is still initialising; `backoffLimit: 3` retries and it succeeds. Expected.
+- **Ship it in this order — migrate first, then roll out.** A Job can't be edited (a plain `kubectl apply -k k8s/` with a new tag errors on the Job _and still rolls the Deployment_, so new code could run before its migration). So:
+  ```bash
+  kubectl delete job migrate -n nanalu
+  kubectl apply -f k8s/web/migrate-job.yaml
+  kubectl wait --for=condition=complete job/migrate -n nanalu --timeout=5m
+  kubectl apply -k k8s/                              # only now roll out the app
+  ```
+- **On a cold rebuild the migrate Job may fail a few times** (`P1001: Can't reach database server`) because it starts while Postgres is still initialising (longer if the `postgres` image has to be downloaded first). `backoffLimit: 6` keeps retrying with doubling waits for ~10 minutes, so it succeeds once Postgres is up.
 - **Migrations run while old pods still serve** (here and on Railway's pre-deploy alike), so keep them backward compatible (expand → switch code → contract). We tried an `initContainer` instead of the Job and reverted: it re-runs on every pod start and makes the app unable to start while the DB is down.
 - **`port-forward` is tied to one pod**, even via `svc/…` — it breaks when that pod is replaced; just restart it. It doesn't load-balance (Traefik does).
 - **Helm upgrades start from the chart defaults** — always pass `-f k8s/traefik/values.yaml`, or our settings are dropped. A `helm rollback` creates a new revision rather than rewinding.
 - **The two Secrets always report `configured`** on apply (`stringData` is stored as `data`, so kubectl sees a diff). Values are unchanged — harmless.
 - **Changing a Secret doesn't restart pods** (env vars are read at container start): `kubectl rollout restart deployment/web -n nanalu`.
 - **Product images don't load locally**: `.dockerignore` excludes `.env.local`, so `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` is empty in a local build (it bakes at build time — see Deployment gotchas).
-- **The app pod shows `Error` (exit 143) when replaced** — `node server.js` doesn't handle SIGTERM, so it's killed rather than exiting cleanly. Harmless here; Postgres handles it and shows `Completed`.
+- **The app pod shows `Error` (exit 143) when replaced — that's a clean shutdown, not a crash.** Next's standalone server handles SIGTERM, runs its cleanup, then deliberately exits with `143` (128 + SIGTERM's 15; see `start-server.js`). Kubernetes labels any non-zero exit `Error`. (A process that _ignored_ SIGTERM would be force-killed after 30 s and show `137`.) Postgres exits `0` instead, so it shows `Completed`.
 
 ## Frontend gotchas / lessons
 
