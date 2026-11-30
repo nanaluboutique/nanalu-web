@@ -1,0 +1,34 @@
+# Our settings for the Traefik Helm chart (#86). Only what we choose on purpose;
+# everything else keeps the chart's defaults. Install / update with:
+#
+#   helm upgrade --install traefik traefik/traefik --version 42.4.3 \
+#     -n traefik --create-namespace -f k8s/traefik/values.yaml
+#
+# (`upgrade --install` = install if it isn't there yet, otherwise upgrade it.)
+
+# The IngressClass our Ingress names with `ingressClassName: traefik`.
+# Written out even though these match the defaults, so a future chart version
+# changing a default can't silently change our setup.
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik
+
+# LoadBalancer: on Docker Desktop this maps Traefik's ports to localhost on the
+# Mac (web → 80, websecure → 443). Also the default; written out for the same reason.
+service:
+  spec:
+    type: LoadBalancer
+
+# Log one line per request, including which pod answered. Off by default.
+accessLog:
+  enabled: true
+
+# Same practice as our own Deployments (Phase 5): reserve some CPU and memory,
+# cap memory, no CPU limit. The chart sets nothing by default.
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

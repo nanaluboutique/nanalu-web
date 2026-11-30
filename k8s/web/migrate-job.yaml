@@ -1,0 +1,38 @@
+# Applies Prisma migrations to the cluster's Postgres, once (#86).
+#
+# The cluster's version of railway.json's preDeployCommand: same image, same
+# command (`npx prisma migrate deploy`), run to completion and then stopped.
+#
+# A Job can't be edited after it's created. To run it again (e.g. after adding a
+# migration), delete it, run it, wait for it, and only then roll out the app
+# (same steps as CLAUDE.md → Local Kubernetes → Gotchas):
+#   kubectl delete job migrate -n nanalu
+#   kubectl apply -f k8s/web/migrate-job.yaml
+#   kubectl wait --for=condition=complete job/migrate -n nanalu --timeout=5m
+#   kubectl apply -k k8s/
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: nanalu
+spec:
+  # If the command fails, try again up to 6 more times before giving up. The
+  # waits double each time (10s, 20s, 40s, …), so this covers ~10 minutes:
+  # enough for a cold start where Postgres is still downloading/initialising.
+  backoffLimit: 6
+  template:
+    spec:
+      # Once the command finishes, the pod stays stopped. (Pods in a Deployment
+      # are always restarted; a Job's pod must be allowed to end.)
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: nanalu-web:v1
+          # Use the image built locally with `docker build`; don't try to
+          # download it from a registry (it isn't in one).
+          imagePullPolicy: Never
+          # Replaces the image's default command (`node server.js`).
+          command: ["npx", "prisma", "migrate", "deploy"]
+          envFrom:
+            - secretRef:
+                name: web-env

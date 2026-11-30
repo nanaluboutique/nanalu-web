@@ -1,0 +1,68 @@
+# Runs the cluster's Postgres (#86): same image as docker-compose.yml, login
+# details from the `postgres-credentials` Secret, data on the `postgres-data` claim.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: nanalu
+spec:
+  replicas: 1
+  # Recreate = stop the old pod BEFORE starting a new one. The default
+  # (RollingUpdate) starts the new pod first, which would briefly put two
+  # Postgres processes on the same data folder. A database must never share it.
+  strategy:
+    type: Recreate
+  # Which pods this Deployment owns: every pod labelled app=postgres.
+  selector:
+    matchLabels:
+      app: postgres
+  # The pattern for each pod it creates. Its labels must match the selector.
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+          # Every key in the Secret becomes an environment variable
+          # (POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB).
+          envFrom:
+            - secretRef:
+                name: postgres-credentials
+          # requests = what the scheduler reserves; limits = the most it may use.
+          # Measured idle: ~24 MiB, but Postgres grows as it caches data
+          # (its default shared_buffers alone is 128 MB), so leave headroom.
+          # No CPU limit on purpose (see k8s/web/deployment.yaml).
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          # "Is Postgres accepting connections?" Same check as the healthcheck
+          # in docker-compose.yml. Until it passes, the `postgres` Service sends
+          # no traffic here (e.g. during the first-start setup).
+          # No livenessProbe on purpose: restarting a database in the middle of
+          # a slow startup or recovery makes things worse. If Postgres really
+          # crashes, its process exits and Kubernetes restarts it anyway.
+          readinessProbe:
+            exec:
+              # -h 127.0.0.1 = check over TCP, the path other pods use. Without
+              # it, pg_isready uses the Unix socket, which the temporary
+              # first-start setup server answers on before TCP is open.
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "nanalu", "-d", "nanalu"]
+            periodSeconds: 5
+            failureThreshold: 3
+          # Where Postgres keeps its files. That folder is the claimed disk,
+          # so the data outlives this pod.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      # Connects the claim from pvc.yaml to this pod, under the local name `data`.
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data

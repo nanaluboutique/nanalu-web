@@ -1,0 +1,26 @@
+# Lists every nanalu manifest for the local cluster (#86), so one command applies
+# the whole setup:
+#
+#   kubectl apply -k k8s/       # apply everything (re-runnable; unchanged objects are skipped)
+#   kubectl kustomize k8s/      # just print the combined YAML, apply nothing
+#
+# Kustomize sorts the objects by kind (Namespace first, then Secrets, Services,
+# the PVC, Deployments, the Job, the Ingress), so the order below doesn't matter.
+#
+# NOT listed: k8s/traefik/values.yaml. That's settings for the Traefik Helm chart,
+# not a Kubernetes manifest; Traefik is installed separately with `helm`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  # Database
+  - postgres/secret.yaml
+  - postgres/pvc.yaml
+  - postgres/deployment.yaml
+  - postgres/service.yaml
+  # App
+  - web/secret.yaml
+  - web/migrate-job.yaml
+  - web/deployment.yaml
+  - web/service.yaml
+  - web/ingress.yaml

@@ -1,0 +1,24 @@
+# Disk space for Postgres's data (#86).
+#
+# A pod's own filesystem is wiped whenever the pod is replaced. This claim asks
+# the cluster for storage that lives OUTSIDE any pod, so the database survives
+# pod deletes and restarts. Same job as the named volume `nanalu-db-data` in
+# docker-compose.yml.
+#
+# No storageClassName: the cluster's default is used. On Docker Desktop that's
+# `hostpath` (a folder inside Docker Desktop's Linux VM).
+#
+# Careful: deleting this claim (or the whole `nanalu` namespace) deletes the
+# data too, because that class's reclaim policy is "Delete". Fine here, since
+# the data is throwaway and re-seedable.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: nanalu
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

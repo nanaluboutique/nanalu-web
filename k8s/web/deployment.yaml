@@ -1,0 +1,63 @@
+# Runs the nanalu Next.js app (#86): the same image Railway runs, started with its
+# default command (`node server.js`), talking to the in-cluster Postgres through
+# DATABASE_URL from the `web-env` Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: nanalu
+spec:
+  # Three copies: the Service spreads connections across them, and if one
+  # crashes or is being replaced, the other two keep serving.
+  replicas: 3
+  # No `strategy`: the default (RollingUpdate) is right for the app. It stores
+  # nothing itself, so old and new copies can run side by side during an update.
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nanalu-web:v1
+          # Built locally with `docker build`; never download it.
+          imagePullPolicy: Never
+          # server.js listens on $PORT, which the Dockerfile sets to 3000.
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: web-env
+          # requests = what the scheduler reserves for this pod on a node.
+          # limits = the most it may use. Measured idle: ~96 MiB.
+          # No CPU limit on purpose: going over a CPU limit only slows the app
+          # down (throttling), which is hard to spot; memory over its limit
+          # gets the container killed and restarted (OOMKilled), which is loud.
+          resources:
+            requests:
+              cpu: 100m # a tenth of one CPU core
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          # "Can this pod serve real pages right now?" /shop queries the
+          # database, so this fails when Postgres is unreachable. A failing
+          # pod is taken OUT of the Service (no traffic), but NOT restarted.
+          readinessProbe:
+            httpGet:
+              path: /shop
+              port: 3000
+            periodSeconds: 5 # ask every 5 seconds
+            timeoutSeconds: 3 # /shop queries the DB; allow a slow render (default 1s)
+            failureThreshold: 2 # 2 failures in a row = not ready
+          # "Is the server process itself stuck?" / doesn't touch the
+          # database, so a database outage can't trigger it. A failing pod is
+          # RESTARTED.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            periodSeconds: 10 # ask every 10 seconds
+            failureThreshold: 3 # 3 failures in a row = restart
