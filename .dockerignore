@@ -16,6 +16,12 @@ Dockerfile
 # Local env files (never bake secrets into an image)
 .env*.local
 
+# Infrastructure code — not part of the app. Excluded mainly because local
+# Terraform files live here: state (can hold secrets), terraform.tfvars (private
+# values) and .terraform/ (the downloaded AWS provider, hundreds of MB).
+infra/
+k8s/
+
 # Misc
 npm-debug.log*
 *.md

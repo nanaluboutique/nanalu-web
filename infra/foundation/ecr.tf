@@ -14,21 +14,42 @@ resource "aws_ecr_repository" "web" {
   }
 }
 
-# Housekeeping: keep only the 10 most recent images and delete older ones
-# automatically, so storage (and its cost) can't keep growing.
+# Housekeeping, so storage (and its cost) can't keep growing.
+#
+# Each `docker push` from Docker Desktop creates THREE entries: the tagged
+# "table of contents" (image index, e.g. v1) plus two untagged ones it points to
+# (the image itself and a small build record). So we count TAGGED versions only;
+# counting every entry would keep just ~3 real versions instead of 10.
 resource "aws_ecr_lifecycle_policy" "web" {
   repository = aws_ecr_repository.web.name
 
   policy = jsonencode({
-    rules = [{
-      rulePriority = 1
-      description  = "Keep only the 10 most recent images"
-      selection = {
-        tagStatus   = "any"
-        countType   = "imageCountMoreThan"
-        countNumber = 10
-      }
-      action = { type = "expire" }
-    }]
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Keep the 10 most recent tagged versions (v1, v2, ...)"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["v*"]
+          countType      = "imageCountMoreThan"
+          countNumber    = 10
+        }
+        action = { type = "expire" }
+      },
+      {
+        # Leftovers only: ECR won't expire an untagged entry while a tagged
+        # version still points to it, so this just clears what's left behind
+        # after rule 1 removes an old version.
+        rulePriority = 2
+        description  = "Remove untagged leftovers after 1 day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = { type = "expire" }
+      },
+    ]
   })
 }

@@ -67,17 +67,19 @@ Always read the plan before typing `yes` — especially any line that says
 REPO=$(terraform -chdir=infra/foundation output -raw ecr_repository_url)
 
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
-docker build -t nanalu-web:<local-tag> .
+docker build --platform linux/arm64 -t nanalu-web:<local-tag> .
 docker tag nanalu-web:<local-tag> "$REPO":<new-tag>
 docker push "$REPO":<new-tag>
 ```
 
 - **Tags can't be reused** — the repository is `IMMUTABLE`, so every push needs a
   new tag (`v2`, `v3`, …). Pushing a different image to an existing tag is refused.
-- **Build on a Mac = ARM image** (`arm64`), which matches the Graviton (`t4g`)
-  nodes planned for the cluster.
-- Only the **10 newest images** are kept (lifecycle policy); older ones are
-  deleted automatically.
+- **Always build for ARM** (`--platform linux/arm64`), to match the Graviton
+  (`t4g`) nodes planned for the cluster. An Apple Silicon Mac builds ARM anyway,
+  but an Intel machine or CI wouldn't — and an x86 image crashes on ARM nodes
+  with `exec format error`.
+- Only the **10 newest tagged versions** (`v*`) are kept (lifecycle policy);
+  older ones are deleted automatically, and their untagged leftovers a day later.
 - Each push is **scanned for known vulnerabilities** (results in the ECR console).
 
 ## Rules
