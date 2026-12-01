@@ -78,7 +78,7 @@ is the ink used for logo outlines.
 | Display / headings / prices  | **Fraunces** (serif) | Weights 400–700; italic for emphasis (the hero "Designed by you.") |
 | Body / UI / buttons / labels | **Karla** (sans)     | Weights 400–700                                                    |
 
-Both are Google Fonts → load via `next/font/google` in `layout.tsx`.
+Both are Google Fonts (SIL Open Font License), **self-hosted** from `src/app/fonts/` and loaded via `next/font/local` in `layout.tsx` — not `next/font/google`, which downloads them from Google during every build, so a failed download broke the build/deploy (#92). To add a weight, style or subset, add its `.woff2` file there.
 
 **Heading colour rules** (locked in the mockups):
 
@@ -165,7 +165,7 @@ The scaffold uses **Tailwind v4** (CSS-first; tokens live in `@theme` inside
 
 1. **Tokens** — define every colour in §2 as `--color-<token>` in `@theme`; add the type +
    radii scale. Replace the current placeholder `--background/--foreground`.
-2. **Fonts** — load Fraunces + Karla via `next/font/google` in `layout.tsx`; wire `--font-display`
+2. **Fonts** — load Fraunces + Karla via `next/font/local` (self-hosted, see §3) in `layout.tsx`; wire `--font-display`
    / `--font-sans` into `@theme`; drop the Geist/Arial defaults.
 3. **Base styles** — heading colour rules (§3), `bg`/`ink` body defaults, selection colour.
 4. **Primitives** — `Button` (primary/accent/ghost), `Tag`/`Chip`, `Card`, plus the nav shell
