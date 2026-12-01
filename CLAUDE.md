@@ -128,6 +128,7 @@ prisma/
 prisma.config.ts        # Prisma 7 CLI config (schema/migrations paths, DB url via .env.local)
 docker-compose.yml      # local Postgres container for dev
 k8s/                    # local Kubernetes learning setup (#86) — NOT used by Railway; see "Local Kubernetes"
+infra/                  # Terraform for the AWS/EKS learning setup (#88–#91) — NOT used by Railway; see infra/README.md
 public/                 # static assets served at / (svgs, etc.)
 docs/brand.md           # brand/visual spec (palette, type) — authority for design
 docs/data-model.md      # ERD + rationale + decided/deferred data & catalog behaviour — authority for schema/browse decisions
