@@ -11,14 +11,15 @@ folder is a learning setup (EKS, issues #88–#91), not production.
 | Folder        | What it builds                                                   | Lifetime                       | Cost                          |
 | ------------- | ---------------------------------------------------------------- | ------------------------------ | ----------------------------- |
 | `foundation/` | ECR repository `nanalu-web` (image storage) + a $10 budget alert | stays up between sessions      | a few cents a month           |
-| `cluster/`    | VPC, EKS cluster, RDS Postgres (#89, not built yet)              | build and destroy each session | ~$0.25–0.30 per hour while up |
+| `cluster/`    | VPC, EKS cluster (2 ARM nodes), RDS Postgres                     | build and destroy each session | ~$0.15–0.20 per hour while up |
 
 Each folder is a **separate Terraform project**: its own setup (`versions.tf`),
 its own state, its own `terraform init`. Destroying `cluster/` can never touch
 the images in `foundation/`.
 
 The AWS account is limited to **`eu-north-1` (Stockholm)** and has a project
-spend limit of $20/month (a hard stop). The budget in `foundation/` is the early
+spend limit of $50/month (a hard stop; raised from $20 because its early controls
+can block creating a cluster at $20). The budget in `foundation/` is the early
 warning before that.
 
 ## One-time setup
@@ -82,11 +83,97 @@ docker push "$REPO":<new-tag>
   older ones are deleted automatically, and their untagged leftovers a day later.
 - Each push is **scanned for known vulnerabilities** (results in the ECR console).
 
+## The cluster: one session, start to finish
+
+Everything in `cluster/` costs money while it exists, so a session always ends
+with `destroy`. Allow about an hour: ~20 min to build, ~15 min to destroy.
+
+### What it builds
+
+- **`network.tf`** — a VPC `10.0.0.0/16` (community module `terraform-aws-modules/vpc`)
+  in two data centres (`eu-north-1a`, `1b`):
+  - 2 **public subnets** (`10.0.1.0/24`, `10.0.2.0/24`): their route table sends
+    `0.0.0.0/0` to the internet gateway, and machines get a public address. The
+    nodes live here. Tagged `kubernetes.io/role/elb` for load balancers (#91).
+  - 2 **database subnets** (`10.0.21.0/24`, `10.0.22.0/24`): only the main route
+    table (`10.0.0.0/16 → local`), so no road to the internet.
+  - **No NAT Gateway** (~$33/month): a learning shortcut. Production would put the
+    nodes in private subnets and give them internet access through a NAT Gateway.
+- **`eks.tf`** — EKS **1.35** (community module `terraform-aws-modules/eks`), 1.35
+  because kubectl (1.34, from Docker Desktop) must be within one version. Managed
+  node group of **2 × `t4g.small`** (ARM). Add-ons: vpc-cni, kube-proxy, coredns.
+  The module's own KMS key and CloudWatch logs are switched off (each session
+  would otherwise leave a key behind / pay for logs).
+- **`database.tf`** — **RDS Postgres 17.12** on `db.t4g.micro`, in the database
+  subnets, `publicly_accessible = false`, no backups, no final snapshot (rebuilt
+  every session — the opposite of what real data needs). Its security group allows
+  **only port 5432 from the nodes' security group**, so pods on the cluster can
+  connect and nothing else can. Password from `random_password` (it lives in the
+  state file).
+
+### Build
+
+Before the first build of a month, check the spend limit's early controls (above).
+
+```bash
+cd infra/cluster
+terraform init          # first time, or after adding a module/provider
+terraform apply         # expect ~49 to add; ~20 min
+aws eks update-kubeconfig --region eu-north-1 --name nanalu --alias nanalu-eks
+kubectl get nodes       # 2 nodes, Ready, with 10.0.1.x / 10.0.2.x addresses
+```
+
+`update-kubeconfig` adds the `nanalu-eks` context **and switches kubectl to it**.
+kubectl then logs in with `aws eks get-token` (your `aws login` session) — if
+`aws login` expires, kubectl on EKS stops working until you log in again.
+
+### Check the database is reachable from the cluster only
+
+From a pod on EKS (should print `PostgreSQL 17.12 …`):
+
+```bash
+kubectl run psql-test --rm -it --restart=Never --image=postgres:17-alpine \
+  --env="DATABASE_URL=$(terraform output -raw database_url)" \
+  -- sh -c 'psql "${DATABASE_URL%%\?*}" -c "select version();"'
+```
+
+From the Mac (should time out — the name resolves to a private `10.0.2x.x` address):
+
+```bash
+nc -vz -G 5 "$(terraform output -raw db_address)" 5432
+```
+
+`database_url` contains the password and is marked `sensitive`: only print it on
+purpose, and never paste it anywhere.
+
+### Destroy (every session)
+
+```bash
+kubectl config use-context docker-desktop   # switch back BEFORE deleting the context
+kubectl config delete-context nanalu-eks
+terraform destroy                           # expect ~49 to destroy; ~15 min
+```
+
+Then check nothing is left (ask each service directly — the tag search lags behind
+and can still list just-deleted resources for a while):
+
+```bash
+terraform state list                                   # empty
+aws eks list-clusters                                  # []
+aws rds describe-db-instances --query 'DBInstances'    # []
+aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations'   # []
+aws elbv2 describe-load-balancers --query 'LoadBalancers'                                                                     # []
+```
+
+Once Kubernetes creates load balancers (#91), delete those Services/Ingresses
+**before** `terraform destroy`: Terraform doesn't know about them, they keep the
+VPC in use, and the destroy gets stuck while they keep costing money.
+
 ## Rules
 
 - **Never commit state** (`terraform.tfstate*`) — it's Terraform's record of what
-  it built and can contain secrets (e.g. the database password, once `cluster/`
-  exists). It lives only on this Mac for now; teams keep it in S3 with locking.
+  it built and can contain secrets (`cluster/`'s state holds the database
+  password). It lives only on this Mac for now; teams keep it in S3 with locking.
 - **Never commit `terraform.tfvars`** — private values (the alert email). Commit
   `terraform.tfvars.example` instead, with placeholders.
 - **Do commit `.terraform.lock.hcl`** — it pins the exact provider version, like
