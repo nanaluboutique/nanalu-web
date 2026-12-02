@@ -199,18 +199,19 @@ The full stack (Postgres + migrations + the app + an Ingress) running on **Docke
 
 ### What's in `k8s/`
 
-| File                                            | Is                                                                                                                                                               |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kustomization.yaml`                            | Lists every manifest below, so `kubectl apply -k k8s/` applies them all (sorted by kind; re-runnable).                                                           |
-| `namespace.yaml`                                | The `nanalu` namespace — everything lives here.                                                                                                                  |
-| `postgres/{secret,pvc,deployment,service}.yaml` | `postgres:17-alpine`, data on a 1Gi PVC, `Recreate` strategy (never two Postgres on one data dir), reachable in-cluster at `postgres:5432`.                      |
-| `web/secret.yaml`                               | `DATABASE_URL` pointing at the `postgres` Service (the cluster's `.env.local`).                                                                                  |
-| `web/migrate-job.yaml`                          | Job running `npx prisma migrate deploy` in the app image — the cluster's version of Railway's pre-deploy step.                                                   |
-| `web/{deployment,service}.yaml`                 | The app (`nanalu-web:v1`, 3 replicas, readiness on `/shop`, liveness on `/`, memory limits), in-cluster at `web:80` → pod port 3000.                             |
-| `web/ingress.yaml`                              | Routes `http://nanalu.localhost` → `web:80`, handled by Traefik.                                                                                                 |
-| `traefik/values.yaml`                           | **Not a manifest** — our settings for the Traefik Helm chart (not in the kustomization). Traefik is the Ingress controller; ingress-nginx is retired, so not it. |
+Organised as **one shared base plus an overlay per place** (Kustomize, #90): the base holds what's the same everywhere, each overlay adds or patches only what differs. Always apply an **overlay**, never the base on its own (the base's image is a placeholder).
 
-The two Secrets hold **local throwaway credentials** (same `nanalu/nanalu` as `docker-compose.yml`) — that's the only reason they're committed. **Never put a real password or a Railway URL in `k8s/`.**
+| Path                                 | Is                                                                                                                                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `base/namespace.yaml`                | The `nanalu` namespace — everything lives here.                                                                                                                                                                                                                    |
+| `base/web/migrate-job.yaml`          | Job running `npx prisma migrate deploy` in the app image — the cluster's version of Railway's pre-deploy step. Labelled `app: migrate` so it can be applied on its own.                                                                                            |
+| `base/web/{deployment,service}.yaml` | The app (image placeholder `nanalu-web`, 3 replicas, readiness on `/shop`, liveness on `/`, memory limits), in-cluster at `web:80` → pod port 3000.                                                                                                                |
+| `base/web/ingress.yaml`              | Routes `http://nanalu.localhost` → `web:80`, handled by Traefik.                                                                                                                                                                                                   |
+| `overlays/local/`                    | **Docker Desktop:** base + in-cluster Postgres (`postgres/{secret,pvc,deployment,service}.yaml`: `postgres:17-alpine`, 1Gi PVC, `Recreate`, `postgres:5432`) + `web-secret.yaml` (throwaway `DATABASE_URL`) + image `nanalu-web:v1` with `imagePullPolicy: Never`. |
+| `overlays/aws/`                      | **EKS (#91):** base + image from ECR + a `web-env` Secret generated from the gitignored `db.env` (RDS `DATABASE_URL`; `db.env.example` shows the shape) + the Ingress `host` removed. No Postgres — RDS replaces it.                                               |
+| `traefik/values.yaml`                | **Not a manifest** — our settings for the Traefik Helm chart (not in any kustomization). Traefik is the Ingress controller; ingress-nginx is retired, so not it.                                                                                                   |
+
+The local overlay's two Secrets hold **local throwaway credentials** (same `nanalu/nanalu` as `docker-compose.yml`) — that's the only reason they're committed. **Never put a real password or a Railway URL in `k8s/`** — the AWS overlay's real `DATABASE_URL` lives only in the gitignored `db.env`.
 
 ### Build it from scratch
 
@@ -221,7 +222,7 @@ helm repo add traefik https://traefik.github.io/charts && helm repo update
 helm upgrade --install traefik traefik/traefik --version 42.4.3 \
   -n traefik --create-namespace -f k8s/traefik/values.yaml
 
-kubectl apply -k k8s/                               # namespace, Postgres, Secret, migrate Job, app, Ingress
+kubectl apply -k k8s/overlays/local                 # namespace, Postgres, Secret, migrate Job, app, Ingress
 
 # seed through a tunnel (port 5434 so it can't hit the compose DB on 5432 / test DB on 5433):
 kubectl -n nanalu port-forward svc/postgres 5434:5432          # terminal 1, leave open
@@ -234,13 +235,13 @@ Then open **http://nanalu.localhost/shop** (`*.localhost` always resolves to thi
 
 ### Gotchas
 
-- **New code = new image tag.** Build `nanalu-web:v2`, then update the tag in `web/deployment.yaml` **and** `web/migrate-job.yaml`. Reusing a tag means the pod template doesn't change, so Kubernetes sees nothing to roll out. `imagePullPolicy: Never` = use the local image, never try a registry.
-- **Ship it in this order — migrate first, then roll out.** A Job can't be edited (a plain `kubectl apply -k k8s/` with a new tag errors on the Job _and still rolls the Deployment_, so new code could run before its migration). So:
+- **New code = new image tag.** Build `nanalu-web:v2`, then change `newTag` in the overlay's `kustomization.yaml` (`images:`). That one line sets the tag for both the Deployment and the migrate Job. Reusing a tag means the pod template doesn't change, so Kubernetes sees nothing to roll out. `imagePullPolicy: Never` (local overlay) = use the local image, never try a registry.
+- **Ship it in this order — migrate first, then roll out.** A Job can't be edited (a plain `kubectl apply -k` with a new tag errors on the Job _and still rolls the Deployment_, so new code could run before its migration). So (local shown; same with `overlays/aws`):
   ```bash
   kubectl delete job migrate -n nanalu
-  kubectl apply -f k8s/web/migrate-job.yaml
+  kubectl apply -k k8s/overlays/local -l app=migrate   # only the Job (selected by its label)
   kubectl wait --for=condition=complete job/migrate -n nanalu --timeout=5m
-  kubectl apply -k k8s/                              # only now roll out the app
+  kubectl apply -k k8s/overlays/local                  # only now roll out the app
   ```
 - **On a cold rebuild the migrate Job may fail a few times** (`P1001: Can't reach database server`) because it starts while Postgres is still initialising (longer if the `postgres` image has to be downloaded first). `backoffLimit: 6` keeps retrying with doubling waits for ~10 minutes, so it succeeds once Postgres is up.
 - **Migrations run while old pods still serve** (here and on Railway's pre-deploy alike), so keep them backward compatible (expand → switch code → contract). We tried an `initContainer` instead of the Job and reverted: it re-runs on every pod start and makes the app unable to start while the DB is down.

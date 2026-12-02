@@ -35,7 +35,7 @@ spec:
           # requests = what the scheduler reserves; limits = the most it may use.
           # Measured idle: ~24 MiB, but Postgres grows as it caches data
           # (its default shared_buffers alone is 128 MB), so leave headroom.
-          # No CPU limit on purpose (see k8s/web/deployment.yaml).
+          # No CPU limit on purpose (see k8s/base/web/deployment.yaml).
           resources:
             requests:
               cpu: 100m
