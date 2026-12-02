@@ -1,5 +1,5 @@
 # The paid part of nanalu's AWS setup (#89): network, EKS cluster, database.
-# Built at the start of a session and destroyed at the end (≈ $0.25–0.30/hour
+# Built at the start of a session and destroyed at the end (≈ $0.15–0.20/hour
 # while it exists). A separate project from infra/foundation/, so destroying
 # this can never touch the images in ECR.
 

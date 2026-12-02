@@ -1,12 +1,15 @@
 # Printed after `apply` (and on `terraform output`).
 
+# The region the provider uses (versions.tf), so it's written in one place only.
+data "aws_region" "current" {}
+
 output "cluster_name" {
   value = module.eks.cluster_name
 }
 
 # The command that adds this cluster to ~/.kube/config, so kubectl can use it.
 output "configure_kubectl" {
-  value = "aws eks update-kubeconfig --region eu-north-1 --name ${module.eks.cluster_name} --alias nanalu-eks"
+  value = "aws eks update-kubeconfig --region ${data.aws_region.current.region} --name ${module.eks.cluster_name} --alias nanalu-eks"
 }
 
 # The database's address inside the network (not reachable from the internet).

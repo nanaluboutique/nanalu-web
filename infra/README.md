@@ -104,7 +104,7 @@ with `destroy`. Allow about an hour: ~20 min to build, ~15 min to destroy.
   node group of **2 × `t4g.small`** (ARM). Add-ons: vpc-cni, kube-proxy, coredns.
   The module's own KMS key and CloudWatch logs are switched off (each session
   would otherwise leave a key behind / pay for logs).
-- **`database.tf`** — **RDS Postgres 17.12** on `db.t4g.micro`, in the database
+- **`database.tf`** — **RDS Postgres 17** (AWS's current 17.x) on `db.t4g.micro`, encrypted at rest, in the database
   subnets, `publicly_accessible = false`, no backups, no final snapshot (rebuilt
   every session — the opposite of what real data needs). Its security group allows
   **only port 5432 from the nodes' security group**, so pods on the cluster can
@@ -129,7 +129,7 @@ kubectl then logs in with `aws eks get-token` (your `aws login` session) — if
 
 ### Check the database is reachable from the cluster only
 
-From a pod on EKS (should print `PostgreSQL 17.12 …`):
+From a pod on EKS (should print `PostgreSQL 17.x …`):
 
 ```bash
 kubectl run psql-test --rm -it --restart=Never --image=postgres:17-alpine \
@@ -144,7 +144,16 @@ nc -vz -G 5 "$(terraform output -raw db_address)" 5432
 ```
 
 `database_url` contains the password and is marked `sensitive`: only print it on
-purpose, and never paste it anywhere.
+purpose, and never paste it anywhere. Note the psql test passes it as a plain
+environment variable, so while the test pod exists the password is readable in
+its spec (`kubectl get pod psql-test -o yaml`). Acceptable here — the pod is
+deleted straight away (`--rm`) and the password is new every session — but an
+app uses a Kubernetes Secret instead (#91).
+
+**Security notes for this learning setup:** the cluster's API endpoint is public
+(any address can reach it, but every request needs a valid AWS login); in
+production you'd restrict it with `endpoint_public_access_cidrs` or make it
+private. The database is encrypted at rest and private.
 
 ### Destroy (every session)
 

@@ -30,9 +30,15 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_eks" {
 resource "aws_db_instance" "nanalu" {
   identifier = "nanalu"
 
-  engine            = "postgres"
-  engine_version    = "17.12"        # same major version as local, CI and Railway
-  instance_class    = "db.t4g.micro" # smallest ARM database machine
+  engine = "postgres"
+  # Major version only: AWS picks the current 17.x. Pinning a minor version
+  # (e.g. 17.12) would break `apply` once AWS retires it.
+  engine_version = "17"           # same major version as local, CI and Railway
+  instance_class = "db.t4g.micro" # smallest ARM database machine
+
+  # Encrypt the stored data (CLAUDE.md: PII encrypted at rest). Uses the
+  # AWS-managed key, so nothing is left behind when the database is destroyed.
+  storage_encrypted = true
   storage_type      = "gp3"
   allocated_storage = 20 # GB, the minimum
 

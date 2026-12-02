@@ -24,8 +24,8 @@ module "vpc" {
   # without one they can't reach the internet (we have no NAT Gateway, below).
   map_public_ip_on_launch = true
 
-  # Database subnets: NOT connected to the internet. The Postgres database goes
-  # here in step 3 — reachable from inside the network only.
+  # Database subnets: NOT connected to the internet. The Postgres database
+  # (database.tf) lives here — reachable from inside the network only.
   database_subnets             = ["10.0.21.0/24", "10.0.22.0/24"]
   create_database_subnet_group = true
 
