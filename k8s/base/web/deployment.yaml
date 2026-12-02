@@ -22,9 +22,8 @@ spec:
     spec:
       containers:
         - name: web
-          image: nanalu-web:v1
-          # Built locally with `docker build`; never download it.
-          imagePullPolicy: Never
+          # Placeholder name: each overlay sets the real image (and how to pull it).
+          image: nanalu-web
           # server.js listens on $PORT, which the Dockerfile sets to 3000.
           ports:
             - containerPort: 3000

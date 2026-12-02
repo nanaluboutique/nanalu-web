@@ -55,3 +55,6 @@ next-env.d.ts
 # Variable files often hold real values/secrets; commit only *.tfvars.example.
 *.tfvars
 crash.log
+
+# Real DATABASE_URL for the EKS overlay (#90) — contains the RDS password.
+k8s/overlays/aws/db.env

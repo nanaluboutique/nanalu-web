@@ -1,0 +1,52 @@
+# nanalu on Docker Desktop's Kubernetes (#86, #90) = the base + what's local:
+# an in-cluster Postgres, the throwaway DATABASE_URL, and the image built on
+# this Mac.
+#
+#   kubectl apply -k k8s/overlays/local   # apply (re-runnable)
+#   kubectl kustomize k8s/overlays/local  # just print the combined YAML
+#
+# Kustomize sorts objects by kind (Namespace, Secrets, Services, PVC,
+# Deployments, Job, Ingress), so the order below doesn't matter.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  # Postgres in the cluster, with its storage (EKS uses RDS instead).
+  - postgres/secret.yaml
+  - postgres/pvc.yaml
+  - postgres/deployment.yaml
+  - postgres/service.yaml
+  # DATABASE_URL pointing at that Postgres. Local throwaway credentials only.
+  - web-secret.yaml
+
+# The image built here with `docker build -t nanalu-web:v1 .`
+images:
+  - name: nanalu-web
+    newTag: v1
+
+# Use that local image; never try to download it (it isn't in a registry).
+patches:
+  - target:
+      kind: Deployment
+      name: web
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  - target:
+      kind: Job
+      name: migrate
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  # Only answer requests for http://nanalu.localhost (`*.localhost` always means
+  # "this computer", so no DNS setup is needed). Plain http://localhost keeps
+  # getting Traefik's 404.
+  - target:
+      kind: Ingress
+      name: web
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: nanalu.localhost

@@ -1,0 +1,14 @@
+# What's the SAME everywhere nanalu runs on Kubernetes (#90): the namespace and
+# the app (Deployment, Service, migrate Job, Ingress). Not applied on its own —
+# use an overlay, which adds what's specific to one place:
+#
+#   kubectl apply -k k8s/overlays/local   # Docker Desktop
+#   kubectl apply -k k8s/overlays/aws     # EKS (#91)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - web/deployment.yaml
+  - web/service.yaml
+  - web/migrate-job.yaml
+  - web/ingress.yaml
