@@ -1,9 +1,11 @@
-# The routing rule for the nanalu app (#86): requests for http://nanalu.localhost
-# go to the `web` Service on port 80. Traefik (installed with Helm, see
-# k8s/traefik/values.yaml) watches for Ingresses of class `traefik` and follows
-# this rule. Same role as Railway's custom domain.
+# The routing rule for the nanalu app (#86): requests go to the `web` Service on
+# port 80. Traefik (installed with Helm, see k8s/traefik/values.yaml) watches for
+# Ingresses of class `traefik` and follows this rule. Same role as Railway's
+# custom domain.
 #
-# `*.localhost` always means "this computer", so no DNS setup is needed.
+# No host here: this rule accepts any host name. Each overlay decides — the local
+# overlay adds `nanalu.localhost`; on EKS the app is reached through the AWS load
+# balancer's generated address, so the AWS overlay leaves it open.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -13,8 +15,7 @@ spec:
   # Which controller handles this rule: the IngressClass the Traefik chart made.
   ingressClassName: traefik
   rules:
-    - host: nanalu.localhost
-      http:
+    - http:
         paths:
           - path: /
             # Prefix: "/" matches every path (/, /shop, /faq, …).

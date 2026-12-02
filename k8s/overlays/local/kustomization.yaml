@@ -40,3 +40,13 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: Never
+  # Only answer requests for http://nanalu.localhost (`*.localhost` always means
+  # "this computer", so no DNS setup is needed). Plain http://localhost keeps
+  # getting Traefik's 404.
+  - target:
+      kind: Ingress
+      name: web
+    patch: |-
+      - op: add
+        path: /spec/rules/0/host
+        value: nanalu.localhost

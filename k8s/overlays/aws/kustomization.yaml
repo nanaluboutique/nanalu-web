@@ -1,8 +1,16 @@
 # nanalu on EKS (#90, deployed in #91) = the base + what's specific to AWS:
-# the image from ECR, DATABASE_URL for RDS, and no fixed host name. No Postgres
-# here — the database is RDS, built by infra/cluster.
+# the image from ECR and DATABASE_URL for RDS. No Postgres here — the database
+# is RDS, built by infra/cluster.
 #
-#   kubectl apply -k k8s/overlays/aws    # needs db.env (see below)
+# Before applying, on the cluster:
+#   - Traefik must be installed with Helm (same k8s/traefik/values.yaml) — the
+#     base Ingress is for class `traefik`. Its LoadBalancer Service gets an AWS
+#     load balancer with a generated address; the base Ingress has no host, so
+#     it answers on that address.
+#   - db.env must exist (see below), or `kubectl apply -k` stops with
+#     "db.env: no such file or directory".
+#
+#   kubectl apply -k k8s/overlays/aws
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -20,6 +28,8 @@ images:
 #   echo "DATABASE_URL=$(terraform -chdir=infra/cluster output -raw database_url)" > k8s/overlays/aws/db.env
 # (db.env is gitignored; db.env.example shows its shape.) It becomes the same
 # `web-env` Secret the app and the migrate Job already read.
+# If db.env changes while the app is already running, the pods keep the old
+# value (env vars are read at start): kubectl rollout restart deployment/web -n nanalu
 secretGenerator:
   - name: web-env
     envs:
@@ -28,13 +38,3 @@ generatorOptions:
   # Keep the plain name `web-env` (by default Kustomize adds a content hash to
   # the name, which would change the Job and Deployment on every new password).
   disableNameSuffixHash: true
-
-# Accept requests for any host name: on EKS the app is reached through the AWS
-# load balancer's generated address, not nanalu.localhost.
-patches:
-  - target:
-      kind: Ingress
-      name: web
-    patch: |-
-      - op: remove
-        path: /spec/rules/0/host
