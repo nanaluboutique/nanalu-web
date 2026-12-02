@@ -122,3 +122,27 @@ jobs:
       - name: Clean up
         if: always()
         run: docker rm -f nl-test
+
+  terraform:
+    name: Terraform format & validate
+    runs-on: ubuntu-latest
+    # Only checks that the infra/ code is tidy and makes sense (#88). It never
+    # talks to AWS: no credentials here, no plan, no apply.
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v6
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      # Same as `terraform fmt -check` locally, for every folder under infra/.
+      - name: Check formatting
+        run: terraform fmt -check -recursive infra/
+
+      # validate needs the AWS provider downloaded first. `-backend=false` = don't
+      # look for any state; we're only checking the code, not what exists in AWS.
+      - name: Validate infra/foundation
+        working-directory: infra/foundation
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate

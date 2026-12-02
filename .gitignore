@@ -43,3 +43,15 @@ yarn-error.log*
 next-env.d.ts
 
 /src/generated/prisma
+
+# Terraform (#88)
+# Downloaded providers/modules: re-created by `terraform init`.
+.terraform/
+# State = Terraform's record of what it built. Can contain secrets (e.g. the
+# database password) — never commit it.
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+# Variable files often hold real values/secrets; commit only *.tfvars.example.
+*.tfvars
+crash.log
